@@ -146,6 +146,10 @@ and how often the rules fall back to the LLM. The rule-based router can be britt
 the evaluation shows whether that is a problem. Variant A (single agent) is the LLM-heavy baseline
 that this design is compared against.
 
+Disclosure: the keyword rules in `intents.py` were written while looking at the 30 labelled test messages,
+so a 30/30 result from the rules is NOT a fair score. Phase 3 needs fresh messages written after the rules
+are frozen (a holdout set), and the README reports the holdout result, not the 30.
+
 ## 5. Out of scope for the first version
 
 Real shop integrations (Shopify etc.), email / WhatsApp sending, authentication, a web UI,

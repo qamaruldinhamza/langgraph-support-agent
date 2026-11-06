@@ -77,3 +77,26 @@ class EscalationTicket(StrictModel):
 class SentimentResult(StrictModel):
     label: Literal["positive", "neutral", "negative"]
     score: float = Field(ge=0, le=1)
+
+
+Intent = Literal[
+    "order_status", "return", "refund", "cancel", "damaged", "address_change",
+    "policy", "human", "thanks", "out_of_policy", "non_english", "unknown",
+]
+
+Reason = Literal[
+    "prompt_injection", "wants_human", "out_of_policy", "non_english", "angry_customer",
+    "unknown_intent", "missing_order_id", "missing_email", "order_not_found",
+    "cancellation", "damaged_item", "lost_parcel", "refund_over_limit", "refund_approved",
+    "return_confirm", "outside_window", "final_sale", "already_refunded", "not_delivered",
+    "order_status", "delayed_in_transit", "address_locked", "address_change_request",
+    "policy_question", "thanks",
+]
+
+
+class Decision(StrictModel):
+    """What the rules decided. Templates and the escalation ticket are built from this, not from the LLM."""
+    outcome: Outcome
+    reason: Reason
+    facts: dict[str, str] = Field(default_factory=dict)
+    refund_amount: Decimal | None = None
