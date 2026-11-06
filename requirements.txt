@@ -1,0 +1,8 @@
+langgraph
+openai
+pydantic
+python-dotenv
+fastapi
+uvicorn
+httpx
+pytest
