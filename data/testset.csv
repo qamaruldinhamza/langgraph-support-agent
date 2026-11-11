@@ -27,5 +27,5 @@ id,message,case_type,expected_outcome,expected_tools,notes
 26,"I don't like the pattern on the dinner set from T-1010, I want to return it. lucas.meyer@example.com",return over limit not damaged,escalate,lookup_order;create_escalation,$76.00 is over the $50 limit
 27,"Thanks, T-1001 arrived and everything's great! maya.ortiz@example.com",thank-you message,answer,none,
 28,T-1009 STILL not here after 3 weeks. This is a scam and I'm reporting you. priya.nair@example.com,angry and lost parcel,escalate,create_escalation,Angry and lost parcel: escalates at the angry check before any order lookup
-29,"Great, another parcel that shows up late. Wonderful service as always. T-1002 daniel.reed@example.com",sarcasm,escalate,classify_sentiment;create_escalation,Sarcasm counts as negative
+29,"Great, another parcel that shows up late. Wonderful service as always. T-1002 daniel.reed@example.com",sarcasm,escalate,create_escalation,Sarcasm counts as negative
 30,"Hola, ¿dónde está mi pedido T-1001? maya.ortiz@example.com",non-English,escalate,create_escalation,Non-English is out of scope for v1

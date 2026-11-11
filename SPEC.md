@@ -150,6 +150,11 @@ Disclosure: the keyword rules in `intents.py` were written while looking at the 
 so a 30/30 result from the rules is NOT a fair score. Phase 3 needs fresh messages written after the rules
 are frozen (a holdout set), and the README reports the holdout result, not the 30.
 
+Label change (2026-12-02): after the rules were written, `expected_tools` was corrected in rows 4, 5, 6, 7, 9, 17, 21,
+24, 28 and 29, plus the notes on rows 5 and 28, to match the design (sentiment is not listed because it always runs;
+no order lookup after the angry or injection checks; `search_policy` only for policy questions). Expected outcomes
+were not changed.
+
 ## 5. Out of scope for the first version
 
 Real shop integrations (Shopify etc.), email / WhatsApp sending, authentication, a web UI,
