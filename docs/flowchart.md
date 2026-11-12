@@ -5,8 +5,8 @@ Code makes every decision. The LLM only labels a message the keyword rules canno
 
 ## 1. Message pipeline
 
-The steps exist as separate modules. The LangGraph wiring between them, the human gate and the API are **not built yet**;
-dashed boxes mark what is planned.
+`graph.py` wires these steps together, but **not yet the two LLM steps**: today an unknown intent or a policy question
+is escalated. The human gate (dashed box) and the API are not built yet.
 
 ```mermaid
 flowchart TD
