@@ -76,3 +76,10 @@ def test_budget_stops_the_call():
     budget.max_llm_calls = 0
     assert llm.route("x") == "unknown"
     assert client.calls == [] and budget.tripped
+
+
+def test_email_and_order_number_are_not_sent_to_the_model():
+    llm, client, *_ = make(json.dumps({"intent": "unknown"}))
+    llm.route("T-1001 maya.ortiz@example.com help")
+    sent = client.calls[0]["messages"][1]["content"]
+    assert "T-1001" not in sent and "maya" not in sent

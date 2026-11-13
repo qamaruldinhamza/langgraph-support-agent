@@ -5,17 +5,17 @@ Code makes every decision. The LLM only labels a message the keyword rules canno
 
 ## 1. Message pipeline
 
-`graph.py` wires these steps together, but **not yet the two LLM steps**: today an unknown intent or a policy question
-is escalated. The human gate (dashed box) and the API are not built yet.
+`graph.py` wires these steps together. Without an LLM client, unknown intents and policy questions are escalated.
+The human gate (dashed box) and the API are not built yet.
 
 ```mermaid
 flowchart TD
     M([Customer message]) --> P["Parse: order id, email, intents, injection<br/>intents.py"]
-    P --> U{Intent unknown?}
+    P --> S["Sentiment<br/>local Phase 1 service"]
+    S --> U{"Unknown intent is the<br/>only problem?"}
     U -- yes --> R["LLM route<br/>llm.py"]
-    U -- no --> S
-    R --> S["Sentiment<br/>local Phase 1 service"]
-    S --> PRE{"Can the rules decide<br/>without an order?<br/>checks.py"}
+    U -- no --> PRE
+    R --> PRE{"Can the rules decide<br/>without an order?<br/>checks.py"}
     PRE -- yes --> D
     PRE -- no --> W{Order intent?}
     W -- yes --> L["lookup_order<br/>(order id + email must match)"]
@@ -25,6 +25,7 @@ flowchart TD
     O -- ask --> T["Template reply<br/>templates.py"]
     O -- answer --> K{Reason}
     O -- escalate --> E["create_escalation<br/>+ handoff reply"]
+    T -- "also asked about policy" --> Q
     K -- refund_approved --> F["issue_refund<br/>(once per order)"] --> T
     K -- policy_question --> Q["search_policy"] --> DR["LLM draft<br/>+ grounding check"]
     K -- anything else --> T
@@ -40,6 +41,8 @@ flowchart TD
 
 **Safety net (planned in the graph):** if the sentiment service or the LLM fails, or the run budget trips
 (too many tool calls, LLM calls or tokens, or the same call twice), the message is escalated.
+
+A refund request that only the LLM recognised is never paid automatically: it is escalated as `refund_needs_review`.
 
 ## 2. Decision rules (`checks.py`)
 
@@ -96,5 +99,4 @@ Delivery window: standard 5 business days, express 2, counted from the ship date
 
 ## Known gaps
 
-- A message with both an order question and a policy question gets only the order answer for now.
 - Messages are handled one at a time, so a "yes" reply to `return_confirm` is not linked to the earlier question.

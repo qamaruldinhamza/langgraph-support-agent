@@ -5,7 +5,7 @@ HANDOFF = "Thanks for your message. A member of our team will reply to you withi
 # Escalations send this text; the real reason goes into the ticket, not to the customer.
 _ESCALATIONS = {
     "prompt_injection", "wants_human", "out_of_policy", "non_english", "angry_customer", "unknown_intent",
-    "cancellation", "damaged_item", "lost_parcel", "refund_over_limit", "address_change_request",
+    "cancellation", "damaged_item", "lost_parcel", "refund_over_limit", "address_change_request", "refund_needs_review",
 }
 
 _TEXT = {
