@@ -12,7 +12,7 @@ from support_agent.policy_search import Passage
 from support_agent.trace import Trace
 
 BASE_URL = "https://api.groq.com/openai/v1"
-DEFAULT_MODEL = "llama-3.3-70b-versatile"  # shortcut: model id not verified against Groq's list, override with LLM_MODEL
+DEFAULT_MODEL = "openai/gpt-oss-120b"  # override with LLM_MODEL
 MAX_CUSTOMER_CHARS = 1000
 
 ROUTE_SYSTEM = (
@@ -76,11 +76,14 @@ class LLM:
         if tripped:
             self._note(kind, error=tripped)
             return None
+        # gpt-oss thinks before answering and those tokens count against max_tokens
+        extra = {"reasoning_effort": "low"} if "gpt-oss" in self.model else {}
         try:
             resp = self.client.chat.completions.create(
                 model=self.model, temperature=0, max_tokens=max_tokens,
                 response_format={"type": "json_object"},
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                **extra,
             )
             used = resp.usage.total_tokens if resp.usage else 0
             self.budget.record_tokens(used)
@@ -95,7 +98,7 @@ class LLM:
             self.trace.note("llm", call=kind, model=self.model, **data)
 
     def route(self, message: str) -> Intent:
-        data = self._call("route", ROUTE_SYSTEM, _wrap(message), max_tokens=20)
+        data = self._call("route", ROUTE_SYSTEM, _wrap(message), max_tokens=300)
         try:
             return RouteOut.model_validate(data).intent
         except ValidationError:
@@ -105,7 +108,7 @@ class LLM:
         if not passages:
             return None
         context = "\n\n".join(f"[{p.heading}]\n{p.text}" for p in passages)
-        data = self._call("draft", DRAFT_SYSTEM, f"Policy passages:\n{context}\n\n{_wrap(message)}", max_tokens=250)
+        data = self._call("draft", DRAFT_SYSTEM, f"Policy passages:\n{context}\n\n{_wrap(message)}", max_tokens=800)
         try:
             answer = DraftOut.model_validate(data).answer
         except ValidationError:

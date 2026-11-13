@@ -36,7 +36,7 @@ def test_route_returns_allowed_intent_and_records_tokens():
     assert llm.route("give me my money") == "refund"
     assert budget.llm_calls == 1 and budget.tokens == 80
     call = client.calls[0]
-    assert call["temperature"] == 0 and call["max_tokens"] <= 50
+    assert call["temperature"] == 0 and call["max_tokens"] <= 300
     assert "<customer_message>" in call["messages"][1]["content"]
     assert trace.events[0]["tokens"] == 80
 
