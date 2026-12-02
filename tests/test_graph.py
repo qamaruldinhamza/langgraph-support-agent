@@ -90,7 +90,7 @@ def test_same_refund_request_twice_pays_once(tmp_path):
     second = run(LABELS[7]["message"], tools)
     assert first["refund_id"] == second["refund_id"]
     assert len(tools.ledger()) == 1
-    assert first["refund_id"] in second["reply"]
+    assert first["refund_id"] in second["reply"] and "$50.00 " in second["reply"]
 
 
 def test_sentiment_service_down_escalates_and_pays_nothing(tmp_path):

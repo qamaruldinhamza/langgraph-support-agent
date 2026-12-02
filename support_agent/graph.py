@@ -1,7 +1,9 @@
 """LangGraph wiring. Without an LLM, unknown intents and policy questions go to a person."""
+from decimal import Decimal
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
 
 from support_agent.budget import RunBudget
 from support_agent.checks import decide, needs_order, needs_policy, precheck
@@ -23,14 +25,32 @@ class State(TypedDict, total=False):
     refund_id: str
     ticket_id: str
     reply: str
+    review: str
 
 
 def _escalate_with(reason: str) -> dict:
     return {"decision": Decision(outcome="escalate", reason=reason)}
 
 
-def build_graph(tools: ShopTools, trace: Trace, llm: LLM | None = None, budget: RunBudget | None = None):
+def build_graph(
+    tools: ShopTools, trace: Trace, llm: LLM | None = None, budget: RunBudget | None = None, checkpointer=None,
+):
+    """With a checkpointer, every escalation pauses at the human gate until resume() is called."""
     budget = budget or RunBudget()
+
+    def pay(order_id: str, amount: Decimal, approved_by_human: bool = False) -> str | None:
+        """Returns the refund id, or None if this amount was not refunded."""
+        try:
+            result = tools.issue_refund(order_id, amount, approved_by_human=approved_by_human)
+        except ToolError as e:
+            trace.note("failure", tool="issue_refund", error=str(e))
+            return None
+        trace.tool("issue_refund", {"order_id": order_id}, result.refund.refund_id)
+        # one refund per order: an older refund of another amount must not be reported as this one
+        if result.refund.amount != amount:
+            trace.note("failure", tool="issue_refund", error="order already has a different refund")
+            return None
+        return result.refund.refund_id
 
     # create_escalation is never charged: it is the way out when a limit trips
     def within_budget(name: str, args: dict) -> bool:
@@ -99,13 +119,8 @@ def build_graph(tools: ShopTools, trace: Trace, llm: LLM | None = None, budget: 
         order_id, amount = state["parsed"].order_id, state["decision"].refund_amount
         if not within_budget("issue_refund", {"order_id": order_id, "amount": amount}):
             return _escalate_with("budget_exceeded")
-        try:
-            result = tools.issue_refund(order_id, amount)
-        except ToolError as e:
-            trace.note("failure", tool="issue_refund", error=str(e))
-            return _escalate_with("refund_failed")
-        trace.tool("issue_refund", {"order_id": order_id}, result.refund.refund_id)
-        return {"refund_id": result.refund.refund_id}
+        refund_id = pay(order_id, amount)
+        return {"refund_id": refund_id} if refund_id else _escalate_with("refund_failed")
 
     def policy(state: State):
         if not within_budget("search_policy", {"query": state["message"]}):
@@ -144,6 +159,25 @@ def build_graph(tools: ShopTools, trace: Trace, llm: LLM | None = None, budget: 
         trace.tool("create_escalation", {"reason": reason}, ticket.ticket_id)
         return {"ticket_id": ticket.ticket_id, "reply": "\n\n".join(filter(None, [state.get("reply"), HANDOFF]))}
 
+    # kept apart from escalate: a resumed node runs again from the top and must not open a second ticket
+    def human_gate(state: State):
+        decision = state["decision"]
+        answer = interrupt({
+            "ticket_id": state["ticket_id"], "reason": decision.reason, "message": state["message"],
+            "refund_amount": f"{decision.refund_amount:.2f}" if decision.refund_amount else None,
+        })
+        action = answer["action"]
+        trace.note("human", action=action)
+        if action == "edit":
+            return {"review": "edited", "reply": answer["reply"]}
+        if action == "reject" or decision.refund_amount is None:
+            return {"review": "rejected"}
+        refund_id = pay(state["parsed"].order_id, decision.refund_amount, approved_by_human=True)
+        if refund_id is None:
+            return {"review": "failed"}
+        approved = decision.model_copy(update={"outcome": "answer", "reason": "refund_approved"})
+        return {"review": "approved", "refund_id": refund_id, "reply": render(approved, refund_id=refund_id)}
+
     graph = StateGraph(State)
     for name, node in [
         ("read", read), ("lookup", lookup), ("decide", decide_node), ("refund", refund),
@@ -157,17 +191,45 @@ def build_graph(tools: ShopTools, trace: Trace, llm: LLM | None = None, budget: 
     graph.add_conditional_edges("refund", after_refund, ["reply", "escalate"])
     graph.add_conditional_edges("policy", after_policy, ["escalate", END])
     graph.add_conditional_edges("reply", after_reply, ["policy", END])
-    graph.add_edge("escalate", END)
-    return graph.compile()
+    if checkpointer:
+        graph.add_node("human_gate", human_gate)
+        graph.add_edge("escalate", "human_gate")
+        graph.add_edge("human_gate", END)
+    else:
+        graph.add_edge("escalate", END)
+    return graph.compile(checkpointer=checkpointer)
+
+
+def _config(thread_id: str) -> dict:
+    # recursion_limit is the last safety net; the longest real path is 8 steps
+    return {"recursion_limit": 12, "configurable": {"thread_id": thread_id}}
 
 
 def run(
     message: str, tools: ShopTools, trace: Trace | None = None, llm: LLM | None = None,
-    budget: RunBudget | None = None,
+    budget: RunBudget | None = None, checkpointer=None,
 ) -> State:
+    """A paused case has "__interrupt__" in the result; its thread id is trace.run_id."""
     trace, budget = trace or Trace(message), budget or RunBudget()
     if llm:
         llm.budget, llm.trace = budget, trace  # one budget and trace per message
-    graph = build_graph(tools, trace, llm, budget)
-    # last safety net; the longest real path is 7 steps
-    return graph.invoke({"message": message}, config={"recursion_limit": 12})
+    graph = build_graph(tools, trace, llm, budget, checkpointer)
+    return graph.invoke({"message": message}, config=_config(trace.run_id))
+
+
+def resume(
+    thread_id: str, action: str, tools: ShopTools, checkpointer, reply: str | None = None,
+    trace: Trace | None = None,
+) -> State:
+    """A person's decision on a paused case: approve (pay the refund), edit (send their text) or reject."""
+    graph = build_graph(tools, trace or Trace("review"), checkpointer=checkpointer)
+    waiting = [i for task in graph.get_state(_config(thread_id)).tasks for i in task.interrupts]
+    if not waiting:
+        raise ValueError(f"nothing is waiting for review under {thread_id}")
+    if action not in {"approve", "edit", "reject"}:
+        raise ValueError(f"unknown action {action}")
+    if action == "edit" and not (reply and reply.strip()):
+        raise ValueError("edit needs the reply text")
+    if action == "approve" and waiting[0].value["refund_amount"] is None:
+        raise ValueError("there is no refund to approve; use edit or reject")
+    return graph.invoke(Command(resume={"action": action, "reply": reply}), config=_config(thread_id))

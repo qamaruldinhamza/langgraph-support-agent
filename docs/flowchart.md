@@ -6,7 +6,7 @@ Code makes every decision. The LLM only labels a message the keyword rules canno
 ## 1. Message pipeline
 
 `graph.py` wires these steps together. Without an LLM client, unknown intents and policy questions are escalated.
-The human gate (dashed box) and the API are not built yet.
+The human gate pauses a case when the graph is run with a checkpointer. The API is not built yet.
 
 ```mermaid
 flowchart TD
@@ -30,13 +30,10 @@ flowchart TD
     K -- policy_question --> Q["search_policy"] --> DR["LLM draft<br/>+ grounding check"]
     K -- anything else --> T
     DR -- no grounded answer --> E
-    E --> H["Human gate:<br/>approve / edit / reject"]
+    E --> H["Human gate:<br/>approve (pays refund) / edit / reject"]
     T --> Z([Reply])
     DR --> Z
     H --> Z
-
-    classDef planned stroke-dasharray: 5 5
-    class H planned
 ```
 
 **Safety net:** if the sentiment service, the LLM or a refund fails, or the run budget trips

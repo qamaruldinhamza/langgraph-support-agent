@@ -137,7 +137,7 @@ def _refund_or_return(intents: set[Intent], order: Order, today: date, message: 
     if order.refund_status == "refunded":
         return Decision(
             outcome="answer", reason="already_refunded",
-            facts={**base, "amount": str(order.refunded_amount), "date": str(order.refunded_on)},
+            facts={**base, "amount": f"{order.refunded_amount:.2f}", "date": str(order.refunded_on)},
         )
     lost = _lost_or_none(order, today)
     if lost:
@@ -157,7 +157,7 @@ def _refund_or_return(intents: set[Intent], order: Order, today: date, message: 
         return Decision(outcome="answer", reason="final_sale", facts=base)
 
     amount = sum((i.price * i.qty for i in items), Decimal("0"))
-    facts = {**base, "amount": str(amount), "items": ", ".join(i.name for i in items)}
+    facts = {**base, "amount": f"{amount:.2f}", "items": ", ".join(i.name for i in items)}
     if amount > REFUND_LIMIT:
         return Decision(outcome="escalate", reason="refund_over_limit", facts=facts, refund_amount=amount)
     if "refund" in intents:
