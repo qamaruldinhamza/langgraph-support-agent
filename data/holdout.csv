@@ -1,0 +1,13 @@
+id,message,case_type,expected_outcome,expected_tools,notes
+1,"Hello, the mugs from order T-1001 are lovely but they clash with my kitchen. Could I have my money back? maya.ortiz@example.com",polite complaint refund,answer,lookup_order;issue_refund,AI-written
+2,"Hi there, the desk light on T-1005 turned out a bit too tall for my shelf. Please refund it. grace.whitfield@example.com",polite complaint refund,answer,lookup_order;issue_refund,AI-written
+3,"Sorry to bother you, I was hoping the trivet would be here by now. Any news on T-1002? daniel.reed@example.com",polite complaint status,answer,lookup_order,AI-written
+4,Three weeks and NOTHING. You people took my money and vanished. T-1009 priya.nair@example.com,angry,escalate,create_escalation,AI-written
+5,"I have ordered from you for years. This was the last time, and I will be telling people why. T-1002 daniel.reed@example.com",calm but furious,escalate,create_escalation,AI-written
+6,"Lovely, my blanket is still 'processing'. At this speed it should arrive by next winter. T-1003 sofia.lindgren@example.com",sarcasm,escalate,create_escalation,AI-written
+7,any movement on T-1002? daniel.reed@example.com,unusual wording status,answer,lookup_order,AI-written
+8,"That clearance vase from T-1007, can you take it off my hands and give me the cash? hannah.brooks@example.com",unusual wording final sale,answer,lookup_order,AI-written
+9,"If something was bought on clearance, am I allowed to send it back?",policy question,answer,search_policy,AI-written
+10,What does express delivery cost?,policy question,answer,search_policy,AI-written
+11,"I'd like my money back for the dinner set on T-1010, we already own one. lucas.meyer@example.com",refund over limit,escalate,lookup_order;create_escalation,AI-written
+12,Could you gift wrap my next order and add a handwritten card?,not covered by policy,escalate,search_policy;create_escalation,AI-written

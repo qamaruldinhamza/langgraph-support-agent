@@ -61,7 +61,7 @@ One run on 30 messages: [results/testset.md](results/testset.md).
 
 **Do not read this as accuracy on real traffic.** The messages are synthetic, the labels were AI-drafted and
 user-reviewed, and the keyword rules were written while looking at these same messages. The expected tool calls
-were corrected after the rules were written (see SPEC.md). There is no holdout result yet.
+were corrected after the rules were written (see SPEC.md). A second set is reported below.
 
 What failed:
 
@@ -71,9 +71,19 @@ What failed:
 
 The threshold has not been tuned on these results; that needs separate messages.
 
+### Second set: 12 new messages
+
+One run, before any change made because of it: [results/holdout.md](results/holdout.md). 8/12 passed, 1 of 5 messages
+that should have escalated did not, no wrong refunds. **Not an independent holdout:** the messages and labels were
+AI-written by the same assistant that wrote the rules.
+
+- 2 policy questions were treated as order requests ("send it back", "delivery"), so the agent asked for an order number.
+- 1 sarcastic message was answered: the sentiment model scored it positive.
+- 1 message escalated correctly but without searching the policies first.
+
 ## Not built or not tested
 
-- No holdout evaluation, and only one run (LLM output varies between runs).
+- No independent holdout evaluation, and only one run per set (LLM output varies between runs).
 - No comparison with a single-agent or multi-agent design.
 - Paused cases are held in memory and lost when the program stops. The API only creates tickets; review happens in
   the terminal runner.
