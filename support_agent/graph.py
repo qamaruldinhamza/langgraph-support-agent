@@ -14,8 +14,15 @@ from support_agent.tools import ShopTools, ToolError, ToolUnavailable
 from support_agent.trace import Trace
 
 
+# after these the next message is the customer's reply, so the request is remembered
+COLLECTING = {"missing_order_id", "missing_email", "order_not_found"}
+
+
 class State(TypedDict, total=False):
     message: str
+    previous: Parsed
+    earlier: str
+    text: str  # everything the customer said about this request
     parsed: Parsed
     sentiment: SentimentResult
     routed_by_llm: bool
@@ -57,15 +64,22 @@ def build_graph(
         return tripped is None
 
     def read(state: State):
-        p = parse_message(state["message"])
+        p, before = parse_message(state["message"]), state.get("previous")
+        if before:
+            p = p.model_copy(update={
+                "order_id": p.order_id or before.order_id,
+                "email": p.email or before.email,
+                "intents": before.intents if p.intents == {"unknown"} else p.intents,
+            })
+        text = "\n".join(filter(None, [state.get("earlier"), state["message"]]))
         if not within_budget("classify_sentiment", {"text": state["message"]}):
-            return {"parsed": p, **_escalate_with("budget_exceeded")}
+            return {"parsed": p, "text": text, **_escalate_with("budget_exceeded")}
         try:
             sentiment = tools.classify_sentiment(state["message"])
         except ToolUnavailable as e:
             # without the angry check nothing may be answered or refunded automatically
             trace.note("failure", tool="classify_sentiment", error=str(e))
-            return {"parsed": p, **_escalate_with("service_unavailable")}
+            return {"parsed": p, "text": text, **_escalate_with("service_unavailable")}
         trace.note("sentiment", label=sentiment.label, score=sentiment.score)
         early = precheck(p.intents, sentiment, p.injection, p.order_id, p.email)
         routed = False
@@ -73,7 +87,7 @@ def build_graph(
         if llm and early and early.reason == "unknown_intent":
             intent = llm.route(state["message"])
             p, routed = p.model_copy(update={"intents": {intent}}), True
-        return {"parsed": p, "sentiment": sentiment, "routed_by_llm": routed}
+        return {"parsed": p, "text": text, "sentiment": sentiment, "routed_by_llm": routed}
 
     def after_read(state: State) -> str:
         if "decision" in state:
@@ -93,7 +107,7 @@ def build_graph(
     def decide_node(state: State):
         p = state["parsed"]
         decision = decide(
-            intents=p.intents, today=tools.today, message=state["message"], order_id=p.order_id,
+            intents=p.intents, today=tools.today, message=state["text"], order_id=p.order_id,
             email=p.email, lookup=state.get("lookup"), sentiment=state["sentiment"], injection=p.injection,
         )
         # money never moves on an intent the LLM guessed
@@ -120,11 +134,11 @@ def build_graph(
         return {"refund_id": refund_id} if refund_id else _escalate_with("refund_failed")
 
     def policy(state: State):
-        if not within_budget("search_policy", {"query": state["message"]}):
+        if not within_budget("search_policy", {"query": state["text"]}):
             return _escalate_with("budget_exceeded")
-        passages = tools.search_policy(state["message"])
-        trace.tool("search_policy", {"query": state["message"]}, f"{len(passages)} passages")
-        answer = llm.draft(state["message"], passages) if llm else None
+        passages = tools.search_policy(state["text"])
+        trace.tool("search_policy", {"query": state["text"]}, f"{len(passages)} passages")
+        answer = llm.draft(state["text"], passages) if llm else None
         if answer is None:
             return {"decision": Decision(outcome="escalate", reason="policy_question")}
         # "reply" already holds the order answer when the message asked both things
@@ -149,7 +163,7 @@ def build_graph(
 
     def escalate(state: State):
         order_id, reason = state["parsed"].order_id, state["decision"].reason
-        summary = state["message"]
+        summary = state["text"]
         if budget.tripped:
             reason, summary = "budget_exceeded", f"{summary} [{budget.tripped}]"
         ticket = tools.create_escalation(summary=summary, reason=reason, order_id=order_id)
@@ -160,7 +174,7 @@ def build_graph(
     def human_gate(state: State):
         decision = state["decision"]
         answer = interrupt({
-            "ticket_id": state["ticket_id"], "reason": decision.reason, "message": state["message"],
+            "ticket_id": state["ticket_id"], "reason": decision.reason, "message": state["text"],
             "refund_amount": f"{decision.refund_amount:.2f}" if decision.refund_amount else None,
         })
         action = answer["action"]
@@ -204,13 +218,16 @@ def _config(thread_id: str) -> dict:
 
 def run(
     message: str, tools: ShopTools, trace: Trace | None = None, llm: LLM | None = None,
-    budget: RunBudget | None = None, checkpointer=None,
+    budget: RunBudget | None = None, checkpointer=None, previous: State | None = None,
 ) -> State:
     trace, budget = trace or Trace(message), budget or RunBudget()
     if llm:
         llm.budget, llm.trace = budget, trace  # one budget and trace per message
     graph = build_graph(tools, trace, llm, budget, checkpointer)
-    return graph.invoke({"message": message}, config=_config(trace.run_id))
+    inputs = {"message": message}
+    if previous and previous["decision"].reason in COLLECTING:
+        inputs |= {"previous": previous["parsed"], "earlier": previous["text"]}
+    return graph.invoke(inputs, config=_config(trace.run_id))
 
 
 def resume(

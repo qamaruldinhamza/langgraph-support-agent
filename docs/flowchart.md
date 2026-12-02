@@ -1,6 +1,6 @@
 # Support agent flowchart
 
-Each message is handled on its own and ends in one of three outcomes: **answer**, **ask**, or **escalate**.
+Each message ends in one of three outcomes: **answer**, **ask**, or **escalate**.
 Code makes every decision. The LLM only labels a message the keyword rules cannot, and writes policy answers.
 
 ## 1. Message pipeline
@@ -99,4 +99,5 @@ Delivery window: standard 5 business days, express 2, counted from the ship date
 
 - Paused cases are kept in memory (`InMemorySaver`), so they are lost when the program stops.
 
-- Messages are handled one at a time, so a "yes" reply to `return_confirm` is not linked to the earlier question.
+- The request is remembered only while details are missing (terminal runner, not the API).
+- A "yes" reply to `return_confirm` is not linked to the earlier question.

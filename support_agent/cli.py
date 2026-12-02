@@ -3,7 +3,7 @@ from pathlib import Path
 
 from langgraph.checkpoint.memory import InMemorySaver
 
-from support_agent.graph import resume, run
+from support_agent.graph import State, resume, run
 from support_agent.llm import LLM
 from support_agent.tools import ShopTools
 from support_agent.trace import RUNS_DIR, Trace
@@ -32,9 +32,12 @@ def review(thread_id: str, pending: dict, tools: ShopTools, saver, trace: Trace,
         return
 
 
-def handle(message: str, tools: ShopTools, saver, llm=None, ask=input, out=print, runs_dir: Path = RUNS_DIR) -> None:
+def handle(
+    message: str, tools: ShopTools, saver, llm=None, ask=input, out=print, runs_dir: Path = RUNS_DIR,
+    previous: State | None = None,
+) -> State:
     trace = Trace(message)
-    state = run(message, tools, trace, llm, checkpointer=saver)
+    state = run(message, tools, trace, llm, checkpointer=saver, previous=previous)
     decision = state["decision"]
     out(f"\nAgent: {state['reply']}")
     tokens = sum(e.get("tokens", 0) for e in trace.events)
@@ -46,6 +49,7 @@ def handle(message: str, tools: ShopTools, saver, llm=None, ask=input, out=print
     if "__interrupt__" in state:
         review(trace.run_id, state["__interrupt__"][0].value, tools, saver, trace, ask, out)
     trace.save(runs_dir=runs_dir)
+    return state
 
 
 def main() -> None:
@@ -56,12 +60,13 @@ def main() -> None:
         llm = None
         print("No GROQ_API_KEY: running without the LLM (policy and unclear messages go to a person).")
     print(f"Shop date is {tools.today}. Type a customer message, or press Enter to quit.")
+    previous = None
     while True:
         try:
             message = input("\nCustomer: ").strip()
             if not message:
                 return
-            handle(message, tools, saver, llm)
+            previous = handle(message, tools, saver, llm, previous=previous)
         except (EOFError, KeyboardInterrupt):
             print()
             return

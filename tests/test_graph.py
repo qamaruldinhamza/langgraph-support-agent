@@ -131,3 +131,27 @@ def test_refused_refund_goes_to_a_person(tmp_path):
 
     state = run(LABELS[7]["message"], Refusing(tmp_path))
     assert state["decision"].reason == "refund_failed" and state["reply"] == HANDOFF
+
+
+def test_details_given_one_at_a_time_complete_the_request(tmp_path):
+    tools, llm, state = FakeTools(tmp_path), FakeLLM(), None
+    reasons = []
+    for message in ["need to file a refund", "T-1004", "omar.haddad@example.com"]:
+        state = run(message, tools, llm=llm, previous=state)
+        reasons.append(state["decision"].reason)
+    assert reasons == ["missing_order_id", "missing_email", "outside_window"]
+    assert llm.calls == []
+
+
+def test_a_corrected_email_replaces_the_wrong_one(tmp_path):
+    tools = FakeTools(tmp_path)
+    first = run("Where is my order T-1001? wrong@example.com", tools)
+    second = run("maya.ortiz@example.com", tools, previous=first)
+    assert first["decision"].reason == "order_not_found" and second["decision"].reason == "order_status"
+
+
+def test_a_finished_request_is_not_remembered(tmp_path):
+    tools = FakeTools(tmp_path)
+    done = run(LABELS[1]["message"], tools)
+    after = run("omar.haddad@example.com", tools, previous=done)
+    assert after["decision"].reason == "unknown_intent"

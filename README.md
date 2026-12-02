@@ -11,7 +11,7 @@ Flowcharts: [docs/flowchart.md](docs/flowchart.md). Design notes: [SPEC.md](SPEC
 | Block | Where |
 |---|---|
 | Intelligence | `llm.py`: two calls only, route and policy draft (Groq `openai/gpt-oss-120b`) |
-| Memory | none between messages; refund ledger and escalation tickets are files |
+| Memory | the request is remembered only while details are missing (terminal runner); ledger and tickets are files |
 | Tools | `tools.py`, `policy_search.py`, a separate sentiment model service |
 | Validation | `models.py`, grounding check on LLM drafts |
 | Control | `intents.py`, `checks.py`, `graph.py` |
@@ -77,5 +77,7 @@ The threshold has not been tuned on these results; that needs separate messages.
 - No comparison with a single-agent or multi-agent design.
 - Paused cases are held in memory and lost when the program stops. The API only creates tickets; review happens in
   the terminal runner.
+- The API treats every message on its own: it does not remember a request while asking for details.
+- A "yes" to the return confirmation is not linked to the question.
 - No cost in dollars, no load test, English only, one shop, fake data.
 - The API handles one message at a time and stores the ledger in a file.
