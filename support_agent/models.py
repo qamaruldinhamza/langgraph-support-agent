@@ -1,4 +1,4 @@
-"""Money is Decimal, not float: the $50.00 limit is inclusive and must not depend on float rounding."""
+# Decimal, not float: the $50.00 limit is inclusive
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -54,14 +54,13 @@ class RefundRecord(StrictModel):
 
 
 class LookupResult(StrictModel):
-    """A wrong email and a missing order must look identical: policy says never reveal whether an order exists."""
+    # wrong email and missing order must look identical
     found: bool
     order: Order | None = None
     message: str
 
 
 class RefundResult(StrictModel):
-    """already_existed=True means no new money moved."""
     refund: RefundRecord
     already_existed: bool
 
@@ -96,7 +95,6 @@ Reason = Literal[
 
 
 class Decision(StrictModel):
-    """What the rules decided. Templates and the escalation ticket are built from this, not from the LLM."""
     outcome: Outcome
     reason: Reason
     facts: dict[str, str] = Field(default_factory=dict)

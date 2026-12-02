@@ -26,7 +26,6 @@ _TEXT = {
 
 
 def render(decision: Decision, refund_id: str | None = None) -> str | None:
-    """Returns None when the reply needs the LLM (policy_question)."""
     reason, facts = decision.reason, dict(decision.facts)
     if reason in _ESCALATIONS:
         return HANDOFF

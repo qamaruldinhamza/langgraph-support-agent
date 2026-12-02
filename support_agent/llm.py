@@ -43,7 +43,6 @@ class DraftOut(StrictModel):
 
 
 def draft_is_grounded(answer: str, passages: list[Passage]) -> bool:
-    """A policy draft must not name an order and may only quote dollar amounts that are in the passages."""
     if re.search(r"\bT-\d{4}\b", answer):
         return False
     source = " ".join(p.text for p in passages)
@@ -71,7 +70,6 @@ class LLM:
         self.trace = trace
 
     def _call(self, kind: str, system: str, user: str, max_tokens: int) -> dict | None:
-        """One chat call, JSON out. None on any failure: the caller escalates, it never guesses."""
         tripped = self.budget.charge_llm()
         if tripped:
             self._note(kind, error=tripped)

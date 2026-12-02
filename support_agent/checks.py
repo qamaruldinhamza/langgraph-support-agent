@@ -24,7 +24,6 @@ def needs_policy(intents: set[Intent]) -> bool:
 
 
 def business_days_since(start: date, today: date) -> int:
-    """Weekdays after `start` up to and including `today`. Public holidays are not counted."""
     days, d = 0, start
     while d < today:
         d += timedelta(days=1)
@@ -47,7 +46,6 @@ def _words(text: str) -> set[str]:
 
 
 def requested_items(order: Order, message: str) -> list[Item]:
-    """Items the customer named; the whole order if none is named."""
     msg = _words(message)
     named = [i for i in order.items if _words(i.name) & msg]
     return named or list(order.items)
@@ -60,7 +58,6 @@ def precheck(
     order_id: str | None,
     email: str | None,
 ) -> Decision | None:
-    """Decisions that need no order lookup. None means: carry on."""
     if injection:
         return Decision(outcome="escalate", reason="prompt_injection")
     if "human" in intents:

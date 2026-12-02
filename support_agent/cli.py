@@ -1,4 +1,4 @@
-"""Try the agent in a terminal:  python -m support_agent.cli"""
+# run with: python -m support_agent.cli
 from pathlib import Path
 
 from langgraph.checkpoint.memory import InMemorySaver
@@ -13,7 +13,6 @@ SENTIMENT_HINT = "Hint: start the sentiment service first:  cd ../inference-serv
 
 
 def review(thread_id: str, pending: dict, tools: ShopTools, saver, trace: Trace, ask, out) -> None:
-    """The person's turn. An invalid choice asks again; skip leaves the case unpaid."""
     amount = f"  refund asked: ${pending['refund_amount']}" if pending["refund_amount"] else ""
     out(f"\nREVIEW ticket {pending['ticket_id']}  reason: {pending['reason']}{amount}")
     while True:

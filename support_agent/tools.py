@@ -1,4 +1,4 @@
-"""Plain Python tools, no LLM. "Today" defaults to the as_of date in orders.json so evaluation runs are repeatable."""
+# today defaults to as_of in orders.json so runs are repeatable
 import json
 import os
 from datetime import date
@@ -68,7 +68,7 @@ class ShopTools:
         return [RefundRecord.model_validate(r) for r in json.loads(self.ledger_path.read_text())]
 
     def issue_refund(self, order_id: str, amount: Decimal, approved_by_human: bool = False) -> RefundResult:
-        """Idempotent. Enforces the policy itself so a bug or prompt injection upstream cannot move money."""
+        # checks the limit here too, so a bug upstream cannot move money
         amount = Decimal(str(amount))
         order = self.orders.get(order_id)
         if order is None:

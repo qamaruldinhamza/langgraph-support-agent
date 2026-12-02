@@ -1,4 +1,3 @@
-"""LangGraph wiring. Without an LLM, unknown intents and policy questions go to a person."""
 from decimal import Decimal
 from typing import TypedDict
 
@@ -35,11 +34,9 @@ def _escalate_with(reason: str) -> dict:
 def build_graph(
     tools: ShopTools, trace: Trace, llm: LLM | None = None, budget: RunBudget | None = None, checkpointer=None,
 ):
-    """With a checkpointer, every escalation pauses at the human gate until resume() is called."""
     budget = budget or RunBudget()
 
     def pay(order_id: str, amount: Decimal, approved_by_human: bool = False) -> str | None:
-        """Returns the refund id, or None if this amount was not refunded."""
         try:
             result = tools.issue_refund(order_id, amount, approved_by_human=approved_by_human)
         except ToolError as e:
@@ -209,7 +206,6 @@ def run(
     message: str, tools: ShopTools, trace: Trace | None = None, llm: LLM | None = None,
     budget: RunBudget | None = None, checkpointer=None,
 ) -> State:
-    """A paused case has "__interrupt__" in the result; its thread id is trace.run_id."""
     trace, budget = trace or Trace(message), budget or RunBudget()
     if llm:
         llm.budget, llm.trace = budget, trace  # one budget and trace per message
@@ -221,7 +217,6 @@ def resume(
     thread_id: str, action: str, tools: ShopTools, checkpointer, reply: str | None = None,
     trace: Trace | None = None,
 ) -> State:
-    """A person's decision on a paused case: approve (pay the refund), edit (send their text) or reject."""
     graph = build_graph(tools, trace or Trace("review"), checkpointer=checkpointer)
     waiting = [i for task in graph.get_state(_config(thread_id)).tasks for i in task.interrupts]
     if not waiting:
