@@ -39,8 +39,9 @@ flowchart TD
     class H planned
 ```
 
-**Safety net (planned in the graph):** if the sentiment service or the LLM fails, or the run budget trips
+**Safety net:** if the sentiment service, the LLM or a refund fails, or the run budget trips
 (too many tool calls, LLM calls or tokens, or the same call twice), the message is escalated.
+These paths are left out of the diagram above.
 
 A refund request that only the LLM recognised is never paid automatically: it is escalated as `refund_needs_review`.
 

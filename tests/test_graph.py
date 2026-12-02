@@ -1,9 +1,11 @@
+import httpx
 import pytest
 
+from support_agent.budget import RunBudget
 from support_agent.graph import run
 from support_agent.models import SentimentResult
 from support_agent.templates import HANDOFF
-from support_agent.tools import ShopTools
+from support_agent.tools import ShopTools, ToolError
 from support_agent.trace import Trace
 from tests.test_checks import CASES, LABELS
 
@@ -89,3 +91,43 @@ def test_same_refund_request_twice_pays_once(tmp_path):
     assert first["refund_id"] == second["refund_id"]
     assert len(tools.ledger()) == 1
     assert first["refund_id"] in second["reply"]
+
+
+def test_sentiment_service_down_escalates_and_pays_nothing(tmp_path):
+    def refuse(request):
+        raise httpx.ConnectError("refused")
+
+    tools = ShopTools(
+        ledger_path=tmp_path / "l.json", escalations_path=tmp_path / "e.jsonl",
+        http=httpx.Client(transport=httpx.MockTransport(refuse)),
+    )
+    state = run(LABELS[7]["message"], tools)
+    assert state["decision"].reason == "service_unavailable"
+    assert state["reply"] == HANDOFF and state["ticket_id"] and tools.ledger() == []
+
+
+def test_a_repeated_identical_call_stops_the_run(tmp_path):
+    tools, budget, trace = FakeTools(tmp_path), RunBudget(), Trace("loop")
+    # the graph has no cycle, so the loop is forced: this lookup already happened once
+    budget.charge_tool("lookup_order", {"order_id": "T-1005", "email": "grace.whitfield@example.com"})
+    state = run(LABELS[7]["message"], tools, trace, budget=budget)
+    assert state["reply"] == HANDOFF and tools.ledger() == []
+    assert trace.tool_names() == ["create_escalation"]
+    assert "loop: lookup_order" in (tmp_path / "e.jsonl").read_text()
+
+
+@pytest.mark.parametrize("limit", [0, 1, 2])
+def test_tool_budget_trips_before_money_moves(tmp_path, limit):
+    tools = FakeTools(tmp_path)
+    state = run(LABELS[7]["message"], tools, budget=RunBudget(max_tool_calls=limit))
+    assert state["decision"].outcome == "escalate" and state["ticket_id"] and tools.ledger() == []
+    assert "budget" in (tmp_path / "e.jsonl").read_text()
+
+
+def test_refused_refund_goes_to_a_person(tmp_path):
+    class Refusing(FakeTools):
+        def issue_refund(self, order_id, amount, approved_by_human=False):
+            raise ToolError("already refunded")
+
+    state = run(LABELS[7]["message"], Refusing(tmp_path))
+    assert state["decision"].reason == "refund_failed" and state["reply"] == HANDOFF

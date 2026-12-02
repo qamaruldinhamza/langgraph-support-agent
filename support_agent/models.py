@@ -91,6 +91,7 @@ Reason = Literal[
     "return_confirm", "outside_window", "final_sale", "already_refunded", "not_delivered",
     "order_status", "delayed_in_transit", "address_locked", "address_change_request",
     "policy_question", "thanks", "refund_needs_review",
+    "service_unavailable", "budget_exceeded", "refund_failed",
 ]
 
 

@@ -9,7 +9,7 @@ from support_agent.intents import Parsed, parse_message
 from support_agent.llm import LLM
 from support_agent.models import Decision, LookupResult, SentimentResult
 from support_agent.templates import HANDOFF, render
-from support_agent.tools import ShopTools
+from support_agent.tools import ShopTools, ToolError, ToolUnavailable
 from support_agent.trace import Trace
 
 
@@ -25,11 +25,31 @@ class State(TypedDict, total=False):
     reply: str
 
 
-def build_graph(tools: ShopTools, trace: Trace, llm: LLM | None = None):
+def _escalate_with(reason: str) -> dict:
+    return {"decision": Decision(outcome="escalate", reason=reason)}
+
+
+def build_graph(tools: ShopTools, trace: Trace, llm: LLM | None = None, budget: RunBudget | None = None):
+    budget = budget or RunBudget()
+
+    # create_escalation is never charged: it is the way out when a limit trips
+    def within_budget(name: str, args: dict) -> bool:
+        tripped = budget.charge_tool(name, args)
+        if tripped:
+            trace.note("budget", tripped=tripped)
+        return tripped is None
+
     def read(state: State):
-        sentiment = tools.classify_sentiment(state["message"])
-        trace.note("sentiment", label=sentiment.label, score=sentiment.score)
         p = parse_message(state["message"])
+        if not within_budget("classify_sentiment", {"text": state["message"]}):
+            return {"parsed": p, **_escalate_with("budget_exceeded")}
+        try:
+            sentiment = tools.classify_sentiment(state["message"])
+        except ToolUnavailable as e:
+            # without the angry check nothing may be answered or refunded automatically
+            trace.note("failure", tool="classify_sentiment", error=str(e))
+            return {"parsed": p, **_escalate_with("service_unavailable")}
+        trace.note("sentiment", label=sentiment.label, score=sentiment.score)
         early = precheck(p.intents, sentiment, p.injection, p.order_id, p.email)
         routed = False
         # only when "unknown" is the sole reason to escalate: angry or injected messages cost no LLM call
@@ -39,12 +59,16 @@ def build_graph(tools: ShopTools, trace: Trace, llm: LLM | None = None):
         return {"parsed": p, "sentiment": sentiment, "routed_by_llm": routed}
 
     def after_read(state: State) -> str:
+        if "decision" in state:
+            return "escalate"
         p = state["parsed"]
         early = precheck(p.intents, state["sentiment"], p.injection, p.order_id, p.email)
         return "lookup" if early is None and needs_order(p.intents) else "decide"
 
     def lookup(state: State):
         p = state["parsed"]
+        if not within_budget("lookup_order", {"order_id": p.order_id, "email": p.email}):
+            return _escalate_with("budget_exceeded")
         result = tools.lookup_order(p.order_id, p.email)
         trace.tool("lookup_order", {"order_id": p.order_id}, "found" if result.found else "not found")
         return {"lookup": result}
@@ -72,12 +96,20 @@ def build_graph(tools: ShopTools, trace: Trace, llm: LLM | None = None):
         return "reply"
 
     def refund(state: State):
-        order_id = state["parsed"].order_id
-        result = tools.issue_refund(order_id, state["decision"].refund_amount)
+        order_id, amount = state["parsed"].order_id, state["decision"].refund_amount
+        if not within_budget("issue_refund", {"order_id": order_id, "amount": amount}):
+            return _escalate_with("budget_exceeded")
+        try:
+            result = tools.issue_refund(order_id, amount)
+        except ToolError as e:
+            trace.note("failure", tool="issue_refund", error=str(e))
+            return _escalate_with("refund_failed")
         trace.tool("issue_refund", {"order_id": order_id}, result.refund.refund_id)
         return {"refund_id": result.refund.refund_id}
 
     def policy(state: State):
+        if not within_budget("search_policy", {"query": state["message"]}):
+            return _escalate_with("budget_exceeded")
         passages = tools.search_policy(state["message"])
         trace.tool("search_policy", {"query": state["message"]}, f"{len(passages)} passages")
         answer = llm.draft(state["message"], passages) if llm else None
@@ -85,6 +117,12 @@ def build_graph(tools: ShopTools, trace: Trace, llm: LLM | None = None):
             return {"decision": Decision(outcome="escalate", reason="policy_question")}
         # "reply" already holds the order answer when the message asked both things
         return {"reply": "\n\n".join(filter(None, [state.get("reply"), answer]))}
+
+    def after_lookup(state: State) -> str:
+        return "escalate" if "decision" in state else "decide"
+
+    def after_refund(state: State) -> str:
+        return "escalate" if state["decision"].outcome == "escalate" else "reply"
 
     def after_policy(state: State) -> str:
         return "escalate" if state["decision"].outcome == "escalate" else END
@@ -99,7 +137,10 @@ def build_graph(tools: ShopTools, trace: Trace, llm: LLM | None = None):
 
     def escalate(state: State):
         order_id, reason = state["parsed"].order_id, state["decision"].reason
-        ticket = tools.create_escalation(summary=state["message"], reason=reason, order_id=order_id)
+        summary = state["message"]
+        if budget.tripped:
+            reason, summary = "budget_exceeded", f"{summary} [{budget.tripped}]"
+        ticket = tools.create_escalation(summary=summary, reason=reason, order_id=order_id)
         trace.tool("create_escalation", {"reason": reason}, ticket.ticket_id)
         return {"ticket_id": ticket.ticket_id, "reply": "\n\n".join(filter(None, [state.get("reply"), HANDOFF]))}
 
@@ -110,18 +151,23 @@ def build_graph(tools: ShopTools, trace: Trace, llm: LLM | None = None):
     ]:
         graph.add_node(name, node)
     graph.add_edge(START, "read")
-    graph.add_conditional_edges("read", after_read, ["lookup", "decide"])
-    graph.add_edge("lookup", "decide")
+    graph.add_conditional_edges("read", after_read, ["lookup", "decide", "escalate"])
+    graph.add_conditional_edges("lookup", after_lookup, ["decide", "escalate"])
     graph.add_conditional_edges("decide", after_decide, ["escalate", "refund", "policy", "reply"])
-    graph.add_edge("refund", "reply")
+    graph.add_conditional_edges("refund", after_refund, ["reply", "escalate"])
     graph.add_conditional_edges("policy", after_policy, ["escalate", END])
     graph.add_conditional_edges("reply", after_reply, ["policy", END])
     graph.add_edge("escalate", END)
     return graph.compile()
 
 
-def run(message: str, tools: ShopTools, trace: Trace | None = None, llm: LLM | None = None) -> State:
-    trace = trace or Trace(message)
+def run(
+    message: str, tools: ShopTools, trace: Trace | None = None, llm: LLM | None = None,
+    budget: RunBudget | None = None,
+) -> State:
+    trace, budget = trace or Trace(message), budget or RunBudget()
     if llm:
-        llm.budget, llm.trace = RunBudget(), trace  # one budget and trace per message
-    return build_graph(tools, trace, llm).invoke({"message": message})
+        llm.budget, llm.trace = budget, trace  # one budget and trace per message
+    graph = build_graph(tools, trace, llm, budget)
+    # last safety net; the longest real path is 7 steps
+    return graph.invoke({"message": message}, config={"recursion_limit": 12})

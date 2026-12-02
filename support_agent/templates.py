@@ -6,6 +6,7 @@ HANDOFF = "Thanks for your message. A member of our team will reply to you withi
 _ESCALATIONS = {
     "prompt_injection", "wants_human", "out_of_policy", "non_english", "angry_customer", "unknown_intent",
     "cancellation", "damaged_item", "lost_parcel", "refund_over_limit", "address_change_request", "refund_needs_review",
+    "service_unavailable", "budget_exceeded", "refund_failed",
 }
 
 _TEXT = {
