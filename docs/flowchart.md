@@ -97,4 +97,6 @@ Delivery window: standard 5 business days, express 2, counted from the ship date
 
 ## Known gaps
 
+- Paused cases are kept in memory (`InMemorySaver`), so they are lost when the program stops.
+
 - Messages are handled one at a time, so a "yes" reply to `return_confirm` is not linked to the earlier question.
