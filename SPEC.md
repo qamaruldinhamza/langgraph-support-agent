@@ -1,6 +1,11 @@
 # Phase 2 spec: customer support agent (LangGraph)
 
-Status: DRAFT for Hamza to edit. Nothing is built yet.
+Status: in progress.
+
+- Done: fake data and labelled test set, tools, rules and keyword parser, reply templates, LLM route and draft
+  (Groq `openai/gpt-oss-120b`), LangGraph wiring, run budget, idempotent refund ledger, failure handling, human gate.
+- Not done: command-line runner, saving paused cases to disk, API, evaluation, variant comparison, README.
+- Not measured: no evaluation has been run. The tests use a fake LLM and fake sentiment results.
 
 ## 1. Who it is for
 
@@ -195,11 +200,8 @@ multi-language, voice. The input is a text message in a command-line script or a
 - The README has the A / B / C comparison table: success rate vs cost per task.
 - Repo is public, no Claude trailers in commits.
 
-## 9. Open decisions for Hamza
+## 9. Decisions made
 
-1. Is a support agent the scenario you want, or do you prefer lead qualification / appointment booking
-   (you already have Vapi experience with the second one)? I recommend support: it exercises tools,
-   retrieval, routing, the human gate and evaluation, which are the gaps listed in the plan.
-2. Which LLM to use for route and draft (cost and speed decide this; we can measure two).
-3. Policy retrieval: start with simple keyword search over short documents and add embeddings only
-   if the evaluation shows it is needed?
+1. Scenario: customer support agent.
+2. LLM for route and draft: Groq `openai/gpt-oss-120b`. A second model has not been measured.
+3. Policy retrieval: keyword search; embeddings only if the evaluation shows they are needed.
