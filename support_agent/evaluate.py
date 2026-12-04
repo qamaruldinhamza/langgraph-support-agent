@@ -58,6 +58,8 @@ def report(results: list[dict], name: str, model: str) -> str:
         f"# Evaluation: {name}",
         "",
         f"Model: `{model}`. One run, synthetic messages.",
+        "Who wrote the messages and labels, and what changed after earlier runs: see the README.",
+        "",
         "",
         "| Metric | Result |",
         "|---|---|",

@@ -1,6 +1,8 @@
 # Evaluation: testset
 
 Model: `openai/gpt-oss-120b`. One run, synthetic messages.
+Who wrote the messages and labels, and what changed after earlier runs: see the README.
+
 
 | Metric | Result |
 |---|---|
