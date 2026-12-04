@@ -45,7 +45,7 @@ Put `GROQ_API_KEY` and `API_KEY` (any long random string) in `.env`.
 ```bash
 python -m support_agent.cli                       # chat in the terminal; reviews waiting cases at start
 uvicorn support_agent.api:build --factory --port 8100   # POST /message with "Authorization: Bearer <API_KEY>"
-python -m support_agent.evaluate data/testset.csv # evaluation
+python -m support_agent.evaluate data/testset.csv --runs 3  # evaluation
 pytest                                            # unit tests, no network or API key needed
 ```
 
@@ -72,7 +72,7 @@ The shop's date is fixed (`as_of` in `data/orders.json`) so results repeat.
 
 ## Results
 
-One run on 30 messages: [results/testset.md](results/testset.md).
+Three runs on 30 messages, identical each time: [results/testset.md](results/testset.md).
 
 | Metric | Result |
 |---|---|
@@ -80,7 +80,12 @@ One run on 30 messages: [results/testset.md](results/testset.md).
 | Correct outcome | 25/30 |
 | Should have escalated but did not | 1/12 |
 | Messages with no LLM call | 26/30 |
-| Tokens, total | 1580 (4 calls) |
+| Tokens per message | 52 |
+| LLM cost per 1,000 messages | $0.021 |
+
+Cost counts only the LLM calls, at $0.33 input and $0.71 output per million tokens from
+[Groq's model page](https://console.groq.com/docs/model/openai/gpt-oss-120b) (read 2026-12-05). Other Groq pages list
+lower prices, so check before quoting it. The sentiment model runs locally and is not counted.
 
 **Do not read this as accuracy on real traffic.** The messages are synthetic, the labels were AI-drafted and
 user-reviewed, and the keyword rules were written while looking at these same messages. The expected tool calls
@@ -102,13 +107,14 @@ needs a better sentiment model or labelled real messages, not a tweak fitted to 
 the same assistant that wrote the rules. After the first run, two changes were made in response to it, so the second
 column is not a fair test either.
 
-| Metric | First run | After the changes |
+| Metric | First run | After the changes (3 runs, identical) |
 |---|---|---|
 | Passed | 8/12 | 10/12 |
 | Should have escalated but did not | 1/5 | 1/5 |
 | Wrong refunds | 0 | 0 |
 | LLM calls | 6 | 11 |
-| Tokens, total | 1461 | 3201 |
+| Tokens per message | 122 | 265 |
+| LLM cost per 1,000 messages | not measured | $0.099 |
 
 The changes: a request with no order number, no email and no "my" is checked by the LLM in case it is a general
 question, and the routing prompt now says what a policy question is. Better results cost more than twice the tokens.
@@ -121,10 +127,11 @@ Still failing:
 
 ## Not built or not tested
 
-- No independent holdout evaluation, and only one run per set (LLM output varies between runs).
+- No independent holdout evaluation. Three runs at temperature 0 gave identical results; that says nothing about
+  other wording or real traffic.
 - No comparison with a single-agent or multi-agent design.
 - No real payment: "done" in the ledger stands for the refund being paid.
 - No user accounts: anyone with the one API key can review cases and mark returns received.
 - API conversations are kept in memory and lost on restart.
-- No cost in dollars, no load test, English only, one shop, fake data.
+- No load test, English only, one shop, fake data.
 - The API handles one message at a time and stores the ledger in a file.
