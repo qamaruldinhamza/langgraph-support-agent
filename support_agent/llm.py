@@ -84,9 +84,14 @@ class LLM:
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
                 **extra,
             )
-            used = resp.usage.total_tokens if resp.usage else 0
+            usage = resp.usage
+            used = usage.total_tokens if usage else 0
             self.budget.record_tokens(used)
-            self._note(kind, tokens=used)
+            # input and output are priced differently; reasoning tokens are billed as output
+            self._note(
+                kind, tokens=used, input_tokens=getattr(usage, "prompt_tokens", 0) or 0,
+                output_tokens=getattr(usage, "completion_tokens", 0) or 0,
+            )
             return json.loads(resp.choices[0].message.content)
         except Exception as e:  # network, rate limit, bad JSON: all mean "no answer"
             self._note(kind, error=type(e).__name__)
