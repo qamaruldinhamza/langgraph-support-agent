@@ -97,7 +97,5 @@ Delivery window: standard 5 business days, express 2, counted from the ship date
 
 ## Known gaps
 
-- Paused cases are kept in memory (`InMemorySaver`), so they are lost when the program stops.
-
-- The request is remembered only while details are missing (terminal runner, not the API).
-- A "yes" reply to `return_confirm` is not linked to the earlier question.
+- Paused cases are saved in `data/reviews.sqlite`; they are reviewed only from the terminal runner.
+- A request is remembered only while the agent asks for details or for a return confirmation.

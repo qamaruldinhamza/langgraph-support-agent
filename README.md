@@ -11,12 +11,12 @@ Flowcharts: [docs/flowchart.md](docs/flowchart.md). Design notes: [SPEC.md](SPEC
 | Block | Where |
 |---|---|
 | Intelligence | `llm.py`: two calls only, route and policy draft (Groq `openai/gpt-oss-120b`) |
-| Memory | the request is remembered only while details are missing (terminal runner); ledger and tickets are files |
+| Memory | a request is remembered while the agent asks for details or a return confirmation; paused cases in SQLite; ledger and tickets are files |
 | Tools | `tools.py`, `policy_search.py`, a separate sentiment model service |
 | Validation | `models.py`, grounding check on LLM drafts |
 | Control | `intents.py`, `checks.py`, `graph.py` |
 | Recovery | run budget and repeat detector (`budget.py`); any failure escalates |
-| Feedback | human gate (approve, edit, reject), traces in `runs/` |
+| Feedback | human gate (approve, edit, reject) with a review queue that survives restarts, traces in `runs/` |
 
 ## Safety rules, enforced in code
 
@@ -24,13 +24,16 @@ Flowcharts: [docs/flowchart.md](docs/flowchart.md). Design notes: [SPEC.md](SPEC
 - One refund per order. Sending the same request twice pays once.
 - A refund intent that only the LLM recognised is never paid automatically, also across follow-up messages.
 - An approved refund is described as paid after the returned item is received and checked, as the policy says.
+  It is recorded as `awaiting_return`, and the terminal runner lists these so a person sends the return label.
+- A return is confirmed only by a plain "yes"; any longer reply is treated as a new message.
 - A wrong email and a missing order get the same reply.
 - Email addresses and order numbers are removed before text is sent to the LLM. Names and street addresses are not.
 
 ## Run it
 
-Needs Python 3.12, a Groq API key, and a sentiment service that answers `POST /predict` on port 8000
-with `{"results": [{"label": "...", "score": 0.0}]}`. That service is a separate project.
+Needs Python 3.12, a Groq API key, and the sentiment service from
+[fastapi-model-inference-service](https://github.com/qamaruldinhamza/fastapi-model-inference-service) running on
+port 8000. Any service that answers `POST /predict` with `{"results": [{"label": "...", "score": 0.0}]}` works.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -40,11 +43,21 @@ pip install -r requirements.txt
 Put `GROQ_API_KEY` and `API_KEY` (any long random string) in `.env`.
 
 ```bash
-python -m support_agent.cli                       # chat in the terminal, with the review prompt
+python -m support_agent.cli                       # chat in the terminal; reviews waiting cases at start
 uvicorn support_agent.api:build --factory --port 8100   # POST /message with "Authorization: Bearer <API_KEY>"
 python -m support_agent.evaluate data/testset.csv # evaluation
 pytest                                            # unit tests, no network or API key needed
 ```
+
+An API call:
+
+```bash
+curl -s localhost:8100/message -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
+  -d '{"message": "Where is my order T-1001? maya.ortiz@example.com"}'
+```
+
+Send the returned `conversation_id` with the next message to continue the same request. Cases escalated through
+the API wait in `data/reviews.sqlite` and are offered for review the next time the terminal runner starts.
 
 The shop's date is fixed (`as_of` in `data/orders.json`) so results repeat.
 
@@ -70,7 +83,9 @@ What failed:
   "it doesn't fit my desk" as negative above the 0.80 threshold. One of these was a refund that should have been paid.
 - **1 sarcastic message was answered.** The model scored it positive, so it was not escalated.
 
-The threshold has not been tuned on these results; that needs separate messages.
+The threshold has not been changed. Lowering how often the agent escalates would also risk answering customers
+who really are angry, which the shop's policy sends to a person; over-escalating is the safer failure. Fixing it
+needs a better sentiment model or labelled real messages, not a tweak fitted to these 30.
 
 ### Second set: 12 new messages
 
@@ -99,10 +114,8 @@ Still failing:
 
 - No independent holdout evaluation, and only one run per set (LLM output varies between runs).
 - No comparison with a single-agent or multi-agent design.
-- An approved refund is recorded, but no ticket asks a person to send the return label or confirm the item arrived.
-- Paused cases are held in memory and lost when the program stops. The API only creates tickets; review happens in
-  the terminal runner.
-- The API treats every message on its own: it does not remember a request while asking for details.
-- A "yes" to the return confirmation is not linked to the question.
+- Nothing marks an `awaiting_return` refund as done; a person edits the ledger. Approved refunds are not paid out.
+- Reviews happen only in the terminal runner; the API has no review endpoint.
+- API conversations are kept in memory and lost on restart.
 - No cost in dollars, no load test, English only, one shop, fake data.
 - The API handles one message at a time and stores the ledger in a file.

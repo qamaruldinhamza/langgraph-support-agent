@@ -1,11 +1,13 @@
 # Phase 2 spec: customer support agent (LangGraph)
 
-Status: in progress.
+Status: first version built. The README has the current results and limits.
 
 - Done: fake data and labelled test set, tools, rules and keyword parser, reply templates, LLM route and draft
-  (Groq `openai/gpt-oss-120b`), LangGraph wiring, run budget, idempotent refund ledger, failure handling, human gate.
-- Not done: command-line runner, saving paused cases to disk, API, evaluation, variant comparison, README.
-- Not measured: no evaluation has been run. The tests use a fake LLM and fake sentiment results.
+  (Groq `openai/gpt-oss-120b`), LangGraph wiring, run budget, idempotent refund ledger, failure handling, human gate
+  with a saved review queue, command-line runner, API with Bearer key, evaluation script, README.
+- Measured: one run on the 30 test messages and one on 12 more AI-written messages (not an independent holdout).
+- Not done: section 5a focus 3 (single agent vs graph vs multi-agent), several runs per set, cost in dollars,
+  test messages written by someone other than the assistant that wrote the rules.
 
 ## 1. Who it is for
 
