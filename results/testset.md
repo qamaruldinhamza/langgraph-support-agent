@@ -11,7 +11,7 @@ Model: `openai/gpt-oss-120b`. One run, synthetic messages.
 | Should have escalated but did not | 1/12 |
 | Messages with no LLM call | 26/30 |
 | LLM calls (failed) | 4 (0) |
-| Tokens, total / per message | 1565 / 52 |
+| Tokens, total / per message | 1580 / 53 |
 | Median seconds per message | 0.02 |
 
 ## Failures

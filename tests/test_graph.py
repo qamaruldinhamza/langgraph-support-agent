@@ -140,7 +140,7 @@ def test_details_given_one_at_a_time_complete_the_request(tmp_path):
         state = run(message, tools, llm=llm, previous=state)
         reasons.append(state["decision"].reason)
     assert reasons == ["missing_order_id", "missing_email", "outside_window"]
-    assert llm.calls == []
+    assert llm.calls == ["route"]  # only the first message gave no sign of an actual order
 
 
 def test_a_corrected_email_replaces_the_wrong_one(tmp_path):
@@ -155,3 +155,24 @@ def test_a_finished_request_is_not_remembered(tmp_path):
     done = run(LABELS[1]["message"], tools)
     after = run("omar.haddad@example.com", tools, previous=done)
     assert after["decision"].reason == "unknown_intent"
+
+
+@pytest.mark.parametrize("message", ["What does express delivery cost?",
+                                     "If something was bought on clearance, am I allowed to send it back?"])
+def test_a_general_question_that_sounds_like_a_request_is_answered(tmp_path, message):
+    llm = FakeLLM(intent="policy")
+    state = run(message, FakeTools(tmp_path), llm=llm)
+    assert state["decision"].reason == "policy_question" and llm.calls == ["route", "draft"]
+
+
+def test_the_llm_cannot_turn_a_request_into_anything_but_a_policy_question(tmp_path):
+    state = run("need to file a refund", FakeTools(tmp_path), llm=FakeLLM(intent="thanks"))
+    assert state["decision"].reason == "missing_order_id"
+
+
+def test_a_refund_guessed_by_the_llm_is_not_paid_in_a_later_message_either(tmp_path):
+    tools, llm = FakeTools(tmp_path), FakeLLM(intent="refund")
+    first = run("I'd like my cash for the desk lamp", tools, llm=llm)
+    second = run("T-1005 grace.whitfield@example.com", tools, llm=llm, previous=first)
+    assert first["decision"].reason == "missing_order_id"
+    assert second["decision"].reason == "refund_needs_review" and tools.ledger() == []

@@ -12,7 +12,7 @@ The human gate pauses a case when the graph is run with a checkpointer. The API 
 flowchart TD
     M([Customer message]) --> P["Parse: order id, email, intents, injection<br/>intents.py"]
     P --> S["Sentiment<br/>local Phase 1 service"]
-    S --> U{"Unknown intent is the<br/>only problem?"}
+    S --> U{"Unknown intent, or a request<br/>with no sign of an order?"}
     U -- yes --> R["LLM route<br/>llm.py"]
     U -- no --> PRE
     R --> PRE{"Can the rules decide<br/>without an order?<br/>checks.py"}

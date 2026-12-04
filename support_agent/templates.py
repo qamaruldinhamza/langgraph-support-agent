@@ -32,9 +32,12 @@ def render(decision: Decision, refund_id: str | None = None) -> str | None:
     if reason == "policy_question":
         return None
     if reason == "refund_approved":
-        done = f"Your refund {refund_id}" if refund_id else "Your refund"
-        verb = "has been issued" if refund_id else "is approved"
-        return f"{done} of ${facts['amount']} for {facts['items']} on order {facts['order_id']} {verb}."
+        if not refund_id:
+            return "Your refund request is being checked."
+        return (
+            f"Your refund {refund_id} of ${facts['amount']} for {facts['items']} on order {facts['order_id']} is approved. "
+            "It is paid to your original payment method after we receive and check the returned item."
+        )
     if facts.get("tracking"):
         facts["tracking_line"] = f" Tracking: {facts['tracking']} ({facts.get('carrier', '')})."
     else:

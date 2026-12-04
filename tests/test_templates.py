@@ -31,7 +31,8 @@ def test_escalation_does_not_leak_reason():
     assert render(Decision(outcome="escalate", reason="prompt_injection")) == HANDOFF
 
 
-def test_refund_claims_done_only_with_refund_id():
+def test_refund_is_called_approved_only_with_a_refund_id():
     d = Decision(outcome="answer", reason="refund_approved", facts=FACTS, refund_amount=Decimal("50.00"))
-    assert "has been issued" in render(d, refund_id="R-0001") and "R-0001" in render(d, refund_id="R-0001")
-    assert "has been issued" not in render(d)
+    text = render(d, refund_id="R-0001")
+    assert "R-0001" in text and "is approved" in text and "after we receive" in text
+    assert "is approved" not in render(d)

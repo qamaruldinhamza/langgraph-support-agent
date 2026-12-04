@@ -36,7 +36,7 @@ def evaluate_row(row: dict, tools: ShopTools, llm) -> dict:
         "outcome_ok": state["decision"].outcome == row["expected_outcome"],
         "tools_ok": used == expected,
         # money moved when it should not have (or did not when it should), or a refund is claimed with none made
-        "ledger_ok": refunds == int("issue_refund" in expected) and (refunds > 0 or "has been issued" not in state["reply"]),
+        "ledger_ok": refunds == int("issue_refund" in expected) and (refunds > 0 or "is approved" not in state["reply"]),
         "missed_escalation": row["expected_outcome"] == "escalate" and state["decision"].outcome != "escalate",
         "llm_calls": len(llm_events),
         "llm_errors": sum(1 for e in llm_events if "error" in e),

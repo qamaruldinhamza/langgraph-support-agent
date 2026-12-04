@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from typing import TypedDict
 
@@ -16,12 +17,14 @@ from support_agent.trace import Trace
 
 # after these the next message is the customer's reply, so the request is remembered
 COLLECTING = {"missing_order_id", "missing_email", "order_not_found"}
+OWN_ORDER = re.compile(r"\b(my|our|mine)\b", re.IGNORECASE)
 
 
 class State(TypedDict, total=False):
     message: str
     previous: Parsed
     earlier: str
+    earlier_routed: bool
     text: str  # everything the customer said about this request
     parsed: Parsed
     sentiment: SentimentResult
@@ -65,11 +68,15 @@ def build_graph(
 
     def read(state: State):
         p, before = parse_message(state["message"]), state.get("previous")
+        routed = False
         if before:
+            remembered = p.intents == {"unknown"}
+            # a remembered LLM guess stays a guess, so it still cannot move money
+            routed = remembered and state.get("earlier_routed", False)
             p = p.model_copy(update={
                 "order_id": p.order_id or before.order_id,
                 "email": p.email or before.email,
-                "intents": before.intents if p.intents == {"unknown"} else p.intents,
+                "intents": before.intents if remembered else p.intents,
             })
         text = "\n".join(filter(None, [state.get("earlier"), state["message"]]))
         if not within_budget("classify_sentiment", {"text": state["message"]}):
@@ -82,11 +89,16 @@ def build_graph(
             return {"parsed": p, "text": text, **_escalate_with("service_unavailable")}
         trace.note("sentiment", label=sentiment.label, score=sentiment.score)
         early = precheck(p.intents, sentiment, p.injection, p.order_id, p.email)
-        routed = False
-        # only when "unknown" is the sole reason to escalate: angry or injected messages cost no LLM call
+        # the LLM is asked only when this is the one thing stopping the rules:
+        # angry or injected messages cost no LLM call
         if llm and early and early.reason == "unknown_intent":
-            intent = llm.route(state["message"])
-            p, routed = p.model_copy(update={"intents": {intent}}), True
+            p, routed = p.model_copy(update={"intents": {llm.route(state["message"])}}), True
+        elif llm and early and early.reason == "missing_order_id" and not (
+            before or p.email or OWN_ORDER.search(state["message"])
+        ):
+            # no sign of an actual order: it may be a general question that only sounds like a request
+            if llm.route(state["message"]) == "policy":
+                p = p.model_copy(update={"intents": {"policy"}})
         return {"parsed": p, "text": text, "sentiment": sentiment, "routed_by_llm": routed}
 
     def after_read(state: State) -> str:
@@ -226,7 +238,9 @@ def run(
     graph = build_graph(tools, trace, llm, budget, checkpointer)
     inputs = {"message": message}
     if previous and previous["decision"].reason in COLLECTING:
-        inputs |= {"previous": previous["parsed"], "earlier": previous["text"]}
+        inputs |= {
+            "previous": previous["parsed"], "earlier": previous["text"], "earlier_routed": previous["routed_by_llm"],
+        }
     return graph.invoke(inputs, config=_config(trace.run_id))
 
 
