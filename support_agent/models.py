@@ -51,6 +51,8 @@ class RefundRecord(StrictModel):
     order_id: str = OrderId
     amount: Decimal = Money
     created_on: date
+    # policy: paid after the returned item is received and checked; a person sends the return label
+    status: Literal["awaiting_return", "done"] = "awaiting_return"
 
 
 class LookupResult(StrictModel):

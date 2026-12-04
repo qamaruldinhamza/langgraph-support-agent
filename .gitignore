@@ -5,3 +5,4 @@ __pycache__/
 runs/
 data/refund_ledger.json
 data/escalations.jsonl
+data/reviews.sqlite

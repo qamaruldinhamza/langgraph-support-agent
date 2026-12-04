@@ -1,9 +1,7 @@
 # run with: python -m support_agent.cli
 from pathlib import Path
 
-from langgraph.checkpoint.memory import InMemorySaver
-
-from support_agent.graph import State, resume, run
+from support_agent.graph import State, open_reviews, pending_reviews, resume, run
 from support_agent.llm import LLM
 from support_agent.tools import ShopTools
 from support_agent.trace import RUNS_DIR, Trace
@@ -15,10 +13,12 @@ SENTIMENT_HINT = "Hint: start the sentiment service first:  cd ../inference-serv
 def review(thread_id: str, pending: dict, tools: ShopTools, saver, trace: Trace, ask, out) -> None:
     amount = f"  refund asked: ${pending['refund_amount']}" if pending["refund_amount"] else ""
     out(f"\nREVIEW ticket {pending['ticket_id']}  reason: {pending['reason']}{amount}")
+    out(f"Customer wrote: {pending['message']}")
     while True:
         typed = ask("approve / edit / reject / skip: ").strip().lower()
         action = CHOICES.get(typed, typed)
         if action == "skip":
+            out("Kept for later: it is offered again next time the runner starts.")
             return
         text = ask("Reply to send: ") if action == "edit" else None
         try:
@@ -30,6 +30,18 @@ def review(thread_id: str, pending: dict, tools: ShopTools, saver, trace: Trace,
         if done["review"] in ("approved", "edited"):
             out(f"Reply sent: {done['reply']}")
         return
+
+
+def review_waiting(tools: ShopTools, saver, ask=input, out=print, runs_dir: Path = RUNS_DIR) -> None:
+    waiting = pending_reviews(tools, saver)
+    if waiting:
+        out(f"{len(waiting)} case(s) waiting for review.")
+    for thread_id, pending in waiting:
+        trace = Trace(f"review {pending['ticket_id']}")
+        review(thread_id, pending, tools, saver, trace, ask, out)
+        trace.save(runs_dir=runs_dir)
+    for r in tools.awaiting_returns():
+        out(f"Refund {r.refund_id} ({r.order_id}, ${r.amount:.2f}) is approved: send the return label, pay when the item arrives.")
 
 
 def handle(
@@ -53,13 +65,15 @@ def handle(
 
 
 def main() -> None:
-    tools, saver = ShopTools(), InMemorySaver()
+    tools, saver = ShopTools(), open_reviews()
     try:
         llm = LLM()
     except KeyError:
         llm = None
         print("No GROQ_API_KEY: running without the LLM (policy and unclear messages go to a person).")
-    print(f"Shop date is {tools.today}. Type a customer message, or press Enter to quit.")
+    print(f"Shop date is {tools.today}.")
+    review_waiting(tools, saver)
+    print("Type a customer message, or press Enter to quit.")
     previous = None
     while True:
         try:

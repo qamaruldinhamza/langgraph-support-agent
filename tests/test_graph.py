@@ -176,3 +176,27 @@ def test_a_refund_guessed_by_the_llm_is_not_paid_in_a_later_message_either(tmp_p
     second = run("T-1005 grace.whitfield@example.com", tools, llm=llm, previous=first)
     assert first["decision"].reason == "missing_order_id"
     assert second["decision"].reason == "refund_needs_review" and tools.ledger() == []
+
+
+@pytest.mark.parametrize("reply, refunds", [("yes", 1), ("Yes please, go ahead!", 1), ("no thanks", 0),
+                                            ("yes but I want a different colour", 0)])
+def test_only_a_plain_yes_confirms_a_return(tmp_path, reply, refunds):
+    tools = FakeTools(tmp_path)
+    asked = run(LABELS[5]["message"], tools)
+    after = run(reply, tools, previous=asked)
+    assert asked["decision"].reason == "return_confirm"
+    assert len(tools.ledger()) == refunds
+    if refunds:
+        assert after["decision"].reason == "refund_approved" and "$34.00" in after["reply"]
+
+
+def test_yes_without_a_question_confirms_nothing(tmp_path):
+    tools = FakeTools(tmp_path)
+    after = run("yes", tools, previous=run(LABELS[1]["message"], tools))
+    assert after["decision"].reason == "unknown_intent" and tools.ledger() == []
+
+
+def test_approved_refund_waits_for_the_returned_item(tmp_path):
+    tools = FakeTools(tmp_path)
+    run(LABELS[7]["message"], tools)
+    assert [r.status for r in tools.awaiting_returns()] == ["awaiting_return"]

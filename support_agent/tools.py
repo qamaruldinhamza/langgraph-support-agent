@@ -99,6 +99,9 @@ class ShopTools:
     def ledger(self) -> list[RefundRecord]:
         return self._read_ledger()
 
+    def awaiting_returns(self) -> list[RefundRecord]:
+        return [r for r in self._read_ledger() if r.status == "awaiting_return"]
+
     def create_escalation(self, summary: str, reason: str, order_id: str | None = None) -> EscalationTicket:
         n = 1
         if self.escalations_path.exists():

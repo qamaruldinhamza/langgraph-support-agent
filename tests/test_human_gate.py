@@ -1,9 +1,8 @@
 from decimal import Decimal
 
 import pytest
-from langgraph.checkpoint.memory import InMemorySaver
 
-from support_agent.graph import resume, run
+from support_agent.graph import open_reviews, resume, run
 from support_agent.templates import HANDOFF
 from support_agent.trace import Trace
 from tests.test_checks import LABELS
@@ -11,7 +10,7 @@ from tests.test_graph import FakeTools
 
 
 def pause(tmp_path, row_id):
-    tools, saver, trace = FakeTools(tmp_path), InMemorySaver(), Trace("m")
+    tools, saver, trace = FakeTools(tmp_path), open_reviews(tmp_path / "r.sqlite"), Trace("m")
     state = run(LABELS[row_id]["message"], tools, trace, checkpointer=saver)
     return tools, saver, trace.run_id, state
 
@@ -56,3 +55,16 @@ def test_an_older_different_refund_is_not_reported_as_this_one(tmp_path):
     tools.issue_refund("T-1005", Decimal("10.00"))
     state = run(LABELS[7]["message"], tools)
     assert state["decision"].reason == "refund_failed" and state["reply"] == HANDOFF
+
+
+def test_a_paused_case_survives_a_restart(tmp_path):
+    from support_agent.graph import pending_reviews
+
+    tools = FakeTools(tmp_path)
+    run(LABELS[8]["message"], tools, Trace("m"), checkpointer=open_reviews(tmp_path / "r.sqlite"))
+
+    restarted = open_reviews(tmp_path / "r.sqlite")
+    [(thread, waiting)] = pending_reviews(tools, restarted)
+    assert waiting["refund_amount"] == "60.00"
+    assert resume(thread, "approve", tools, restarted)["review"] == "approved"
+    assert pending_reviews(tools, restarted) == [] and len(tools.ledger()) == 1
