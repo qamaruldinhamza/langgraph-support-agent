@@ -102,6 +102,20 @@ class ShopTools:
     def awaiting_returns(self) -> list[RefundRecord]:
         return [r for r in self._read_ledger() if r.status == "awaiting_return"]
 
+    def mark_return_received(self, refund_id: str) -> RefundRecord:
+        ledger = self._read_ledger()
+        record = next((r for r in ledger if r.refund_id == refund_id), None)
+        if record is None:
+            raise ToolError(f"unknown refund {refund_id}")
+        if record.status != "awaiting_return":
+            raise ToolError(f"refund {refund_id} is already done")
+        done = record.model_copy(update={"status": "done"})
+        _write_atomic(
+            self.ledger_path,
+            json.dumps([(done if r is record else r).model_dump(mode="json") for r in ledger], indent=2),
+        )
+        return done
+
     def create_escalation(self, summary: str, reason: str, order_id: str | None = None) -> EscalationTicket:
         n = 1
         if self.escalations_path.exists():

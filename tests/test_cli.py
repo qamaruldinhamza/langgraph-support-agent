@@ -45,3 +45,14 @@ def test_waiting_cases_and_approved_refunds_are_shown_at_start(tmp_path):
     screen = "\n".join(lines)
     assert "1 case(s) waiting" in screen and "Review result: approved" in screen
     assert "send the return label" in screen
+
+
+def test_a_received_return_is_marked_done_at_start(tmp_path):
+    from support_agent.cli import review_waiting
+    from support_agent.graph import run
+
+    tools = FakeTools(tmp_path)
+    run(LABELS[7]["message"], tools)
+    lines = []
+    review_waiting(tools, open_reviews(tmp_path / "r.sqlite"), ask=lambda _: "y", out=lines.append)
+    assert tools.awaiting_returns() == [] and "marked done" in "\n".join(lines)

@@ -42,6 +42,9 @@ def review_waiting(tools: ShopTools, saver, ask=input, out=print, runs_dir: Path
         trace.save(runs_dir=runs_dir)
     for r in tools.awaiting_returns():
         out(f"Refund {r.refund_id} ({r.order_id}, ${r.amount:.2f}) is approved: send the return label, pay when the item arrives.")
+        if ask("Item received and checked? y / N: ").strip().lower() == "y":
+            tools.mark_return_received(r.refund_id)
+            out(f"Refund {r.refund_id} marked done.")
 
 
 def handle(

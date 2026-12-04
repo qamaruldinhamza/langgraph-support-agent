@@ -24,7 +24,7 @@ Flowcharts: [docs/flowchart.md](docs/flowchart.md). Design notes: [SPEC.md](SPEC
 - One refund per order. Sending the same request twice pays once.
 - A refund intent that only the LLM recognised is never paid automatically, also across follow-up messages.
 - An approved refund is described as paid after the returned item is received and checked, as the policy says.
-  It is recorded as `awaiting_return`, and the terminal runner lists these so a person sends the return label.
+  It is recorded as `awaiting_return` until a person marks the item received (terminal runner or API).
 - A return is confirmed only by a plain "yes"; any longer reply is treated as a new message.
 - A wrong email and a missing order get the same reply.
 - Email addresses and order numbers are removed before text is sent to the LLM. Names and street addresses are not.
@@ -56,8 +56,17 @@ curl -s localhost:8100/message -H "Authorization: Bearer $API_KEY" -H "Content-T
   -d '{"message": "Where is my order T-1001? maya.ortiz@example.com"}'
 ```
 
-Send the returned `conversation_id` with the next message to continue the same request. Cases escalated through
-the API wait in `data/reviews.sqlite` and are offered for review the next time the terminal runner starts.
+Send the returned `conversation_id` with the next message to continue the same request.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /message` | handle a customer message |
+| `GET /reviews` | escalated cases waiting for a person |
+| `POST /reviews/{case_id}` | `{"action": "approve" \| "edit" \| "reject", "reply": "..."}`; approve pays an over-limit refund |
+| `GET /returns` | approved refunds waiting for the returned item |
+| `POST /returns/{refund_id}/received` | mark the item received and the refund done |
+
+All need the Bearer key. Waiting cases are stored in `data/reviews.sqlite`, shared with the terminal runner.
 
 The shop's date is fixed (`as_of` in `data/orders.json`) so results repeat.
 
@@ -114,8 +123,8 @@ Still failing:
 
 - No independent holdout evaluation, and only one run per set (LLM output varies between runs).
 - No comparison with a single-agent or multi-agent design.
-- Nothing marks an `awaiting_return` refund as done; a person edits the ledger. Approved refunds are not paid out.
-- Reviews happen only in the terminal runner; the API has no review endpoint.
+- No real payment: "done" in the ledger stands for the refund being paid.
+- No user accounts: anyone with the one API key can review cases and mark returns received.
 - API conversations are kept in memory and lost on restart.
 - No cost in dollars, no load test, English only, one shop, fake data.
 - The API handles one message at a time and stores the ledger in a file.

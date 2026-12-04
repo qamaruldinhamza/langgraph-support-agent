@@ -97,5 +97,5 @@ Delivery window: standard 5 business days, express 2, counted from the ship date
 
 ## Known gaps
 
-- Paused cases are saved in `data/reviews.sqlite`; they are reviewed only from the terminal runner.
+- Paused cases are saved in `data/reviews.sqlite` and reviewed from the terminal runner or the API.
 - A request is remembered only while the agent asks for details or for a return confirmation.
